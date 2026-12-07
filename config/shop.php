@@ -3,8 +3,10 @@
 return [
     'local_checkout' => env('SHOP_LOCAL_CHECKOUT', false),
     'telegram_token' => env('TELEGRAM_BOT_TOKEN', ''),
+    'telegram_bot_username' => env('TELEGRAM_BOT_USERNAME', 'MorningCafe8Bot'),
     'telegram_webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET', ''),
     'telegram_app_url' => env('TELEGRAM_MINI_APP_URL', ''),
+    'telegram_admin_chat_id' => env('TELEGRAM_ADMIN_CHAT_ID', ''),
     'large_surcharge' => 50,
     'pickup_minutes' => [15, 30, 45],
     'sizes' => ['S', 'M', 'L'],

@@ -2,11 +2,115 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 class Telegram
 {
+    private const OPEN_APP = ['en' => 'Open App', 'km' => 'បើកអេប'];
+
+    public function isOpenAppKey(string $text): bool
+    {
+        return in_array(trim($text), self::OPEN_APP, true);
+    }
+
+    public function mainAppLink(): ?string
+    {
+        $username = config('shop.telegram_bot_username');
+        return is_string($username) && preg_match('/\A[A-Za-z0-9_]{5,32}\z/', $username)
+            ? 'https://t.me/'.$username.'?startapp'
+            : null;
+    }
+
+    public function openAppReply(string $language): array
+    {
+        $button = $this->openAppButton($language);
+        return $button === null ? [] : ['reply_markup' => ['inline_keyboard' => [[$button]]]];
+    }
+
+    public function sendWelcome(int $chat, string $language): void
+    {
+        $shop = config('app.name');
+        $text = $this->appUrl() === null
+            ? 'The coffee menu is being configured. Please try again later.'
+            : "Welcome to {$shop}! ☕ Browse the menu and order for pickup.\nសូមស្វាគមន៍មកកាន់ {$shop}!\nSend /offers if you would like to receive promotions.";
+        $this->call('sendMessage', ['chat_id' => $chat, 'text' => $text] + $this->openAppKeyboard($language));
+        $this->syncStartMenu($chat, $language);
+    }
+
+    public function refreshOpenAppKeyboard(int $chat, string $language): void
+    {
+        $keyboard = $this->openAppKeyboard($language);
+        if ($keyboard === []) {
+            return;
+        }
+        try {
+            $this->call('sendMessage', [
+                'chat_id' => $chat,
+                'text' => $language === 'km' ? 'ចុច បើកអេប ដើម្បីមើលម៉ឺនុយ។' : 'Use Open App to browse the menu.',
+            ] + $keyboard);
+        } catch (RuntimeException) {
+            // A chat that the bot cannot message can install its keyboard later with /start.
+        }
+    }
+
+    public function syncStartMenu(int $chat, string $language): void
+    {
+        $url = $this->appUrl();
+        if ($url === null) {
+            return;
+        }
+        $button = [
+            'type' => 'web_app',
+            'text' => $language === 'km' ? 'ចាប់ផ្តើម' : 'Start',
+            'web_app' => ['url' => $url.'/telegram/start?lang='.$language],
+        ];
+        $cacheKey = 'shop:telegram-menu:'.$chat;
+        if (Cache::get($cacheKey) === $button) {
+            return;
+        }
+        try {
+            $this->call('setChatMenuButton', ['chat_id' => $chat, 'menu_button' => $button]);
+            Cache::put($cacheKey, $button, now()->addDay());
+        } catch (RuntimeException) {
+            // The inline launch button still works if Telegram cannot update the chat menu.
+        }
+    }
+
+    private function openAppKeyboard(string $language): array
+    {
+        $url = $this->appUrl();
+        if ($url === null || $this->mainAppLink() === null) {
+            return [];
+        }
+        $button = [
+            'text' => self::OPEN_APP[$language],
+            'web_app' => ['url' => $url.'/telegram/open?lang='.$language],
+        ];
+
+        return ['reply_markup' => [
+            'keyboard' => [[$button]],
+            'is_persistent' => true,
+            'resize_keyboard' => true,
+        ]];
+    }
+
+    private function openAppButton(string $language): ?array
+    {
+        $url = $this->appUrl();
+        return $url === null ? null : [
+            'text' => self::OPEN_APP[$language],
+            'web_app' => ['url' => $url],
+        ];
+    }
+
+    public function staffChatId(): ?int
+    {
+        $id = filter_var(config('shop.telegram_admin_chat_id'), FILTER_VALIDATE_INT);
+        return $id !== false && $id < 0 ? $id : null;
+    }
+
     public function userId(string $initData): ?int
     {
         return $this->user($initData)['id'] ?? null;

@@ -6,6 +6,8 @@ use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Order;
 use App\Models\ServingOption;
+use App\Services\OrderWorkflow;
+use App\Services\PromotionQueue;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -55,15 +57,26 @@ class AdminController
                 'promotions' => DB::table('promotions')->latest('id')->paginate(20),
                 'subscribers' => DB::table('offer_subscribers')->where('subscribed', true)->count(),
             ]),
-            default => view('admin.orders', ['orders' => Order::latest('id')->paginate(25), 'statuses' => Order::STATUSES]),
+            default => view('admin.orders', ['orders' => Order::latest('id')->paginate(25)]),
         };
     }
 
-    public function orderStatus(Request $request, Order $order)
+    public function orderStatus(Request $request, Order $order, OrderWorkflow $workflow)
     {
-        $data = $request->validate(['status' => ['required', Rule::in(Order::STATUSES)]]);
-        $order->update($data);
-        return back()->with('notice', 'Order KC-'.$order->id.' updated.');
+        $data = $request->validate(['status' => ['required', Rule::in([...array_keys(Order::STAFF_ACTIONS), 'cancelled'])]]);
+        $status = $data['status'];
+        $number = $order->number();
+        if (!$workflow->change($order, $status)) {
+            return back()->with('notice', "Order {$number} is already {$status}.");
+        }
+        $notifications = $workflow->notify($order);
+        $failed = array_keys(array_filter($notifications, fn ($sent) => $sent === false));
+        $notice = "Order {$number} marked {$status}.";
+        if ($failed) {
+            return back()->withErrors(['status' => $notice.' Telegram notification failed for: '.implode(', ', $failed).'.']);
+        }
+
+        return back()->with('notice', $notice.($notifications['customer'] ? ' Customer notified in Telegram.' : ''));
     }
 
     public function newItem(Request $request)
@@ -206,30 +219,13 @@ class AdminController
         ]);
     }
 
-    public function queuePromotion(int $promotion)
+    public function queuePromotion(int $promotion, PromotionQueue $queue)
     {
         if (!config('shop.telegram_token')) {
             return back()->withErrors(['promotion' => 'Configure the Telegram bot before queueing a promotion.']);
         }
 
-        $queued = DB::transaction(function () use ($promotion) {
-            $marked = DB::table('promotions')->where('id', $promotion)
-                ->whereNull('queued_at')->update(['queued_at' => now(), 'updated_at' => now()]);
-            if (!$marked) {
-                return false;
-            }
-
-            $recipients = DB::table('offer_subscribers')->where('subscribed', true)
-                ->selectRaw('? as promotion_id, chat_id, ? as state, ? as updated_at', [$promotion, 'pending', now()->toDateTimeString()]);
-            $count = DB::table('promotion_deliveries')->insertUsing(['promotion_id', 'chat_id', 'state', 'updated_at'], $recipients);
-            if ($count === 0) {
-                DB::table('promotions')->where('id', $promotion)->update(['queued_at' => null]);
-            }
-
-            return $count > 0;
-        });
-
-        return $queued ? back()->with('notice', 'Promotion queued for delivery.') : back()->withErrors([
+        return $queue->queue($promotion) ? back()->with('notice', 'Promotion queued for delivery.') : back()->withErrors([
             'promotion' => 'This promotion was already queued or there are no subscribers.',
         ]);
     }
@@ -255,7 +251,7 @@ class AdminController
         if (!$category) {
             throw ValidationException::withMessages(['category' => 'Select a valid category.']);
         }
-        $amount = 'regex:/^\d{1,5}(?:\.\d{1,2})?$/';
+        $amount = MenuItem::PRICE_RULE;
         $prices = $request->validate([
             'price' => ['required', $amount],
             'price_s' => [Rule::excludeIf(!$category->is_drink), 'required', $amount],
@@ -282,9 +278,9 @@ class AdminController
             $item->fill([
                 'name_en' => $data['name_en'],
                 'name_km' => $data['name_km'],
-                'price_cents' => $this->priceToCents($prices['price']),
-                'small_price_cents' => $category->is_drink ? $this->priceToCents($prices['price_s']) : null,
-                'large_price_cents' => $category->is_drink ? $this->priceToCents($prices['price_l']) : null,
+                'price_cents' => MenuItem::priceToCents($prices['price']),
+                'small_price_cents' => $category->is_drink ? MenuItem::priceToCents($prices['price_s']) : null,
+                'large_price_cents' => $category->is_drink ? MenuItem::priceToCents($prices['price_l']) : null,
                 'category' => $category->slug,
                 'temperature' => $category->is_drink ? $servingOption->slug : null,
                 'active' => $request->boolean('active'),
@@ -305,11 +301,5 @@ class AdminController
         }
 
         return redirect('/admin?tab=menu')->with('notice', 'Menu item saved.');
-    }
-
-    private function priceToCents(string $price): int
-    {
-        [$whole, $fraction] = array_pad(explode('.', $price, 2), 2, '');
-        return (int) $whole * 100 + (int) str_pad($fraction, 2, '0');
     }
 }

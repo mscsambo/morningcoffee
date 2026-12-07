@@ -5,4 +5,53 @@
 .item-prices legend{font-weight:650;margin-bottom:4px}
 .item-prices .row label[hidden]{display:none}
 .item-prices .row label{min-width:0}
+.order-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px}
+.order-actions span{display:block;font-size:.9em}
 *{box-sizing:border-box}body{margin:0;background:#f5eee4;color:var(--ink);font:16px/1.5 system-ui,sans-serif}.top{display:flex;align-items:center;gap:22px;padding:14px max(16px,calc((100% - 1100px)/2));border-bottom:1px solid var(--line);background:var(--paper);flex-wrap:wrap}.top form{margin-left:auto}.top nav,.pager{display:flex;gap:16px;flex-wrap:wrap}.brand{font-size:19px;font-weight:800;text-decoration:none;color:var(--ink);white-space:nowrap}.brand span,small{color:var(--muted)}main{max-width:1100px;margin:26px auto 60px;padding:0 16px}h1,h2{font-family:Georgia,serif;line-height:1.1}h1{font-size:39px;margin:12px 0 18px}h2{font-size:27px;margin:0 0 13px}section+h2{margin-top:28px}a{color:var(--coffee)}.panel{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:18px}.narrow{max-width:580px}.table-wrap{overflow:auto;padding:0}.fields{display:grid;gap:12px;margin-top:12px}.fields label{display:grid;gap:4px;font-weight:650}.fields label.check{display:flex;align-items:center;gap:9px}.row,.page-head,.item-name{display:flex;gap:10px;align-items:center}.page-head{justify-content:space-between}.row label{flex:1}input,textarea,select,button,.button{font:inherit;padding:7px 10px;border-radius:7px}input,textarea,select{max-width:100%;width:100%;border:1px solid #bdab9d;background:#fff}.row select,input[type=checkbox]{width:auto}.row label select{width:100%}button,.button{background:var(--coffee);color:#fff;border:1px solid var(--coffee);font-weight:650;cursor:pointer;text-decoration:none;text-align:center}.secondary{background:var(--paper);color:var(--coffee)}button:disabled{opacity:.48;cursor:default}:focus-visible{outline:2px solid #1c77a4;outline-offset:2px}table{border-collapse:collapse;width:100%;min-width:580px}th,td{padding:10px 14px;text-align:left;vertical-align:middle;border-bottom:1px solid var(--line)}th{background:#f9f1e6;font-size:14px}tr:last-child td{border-bottom:0}td small{display:block}.item-name img,.poster{object-fit:cover;border-radius:7px}.poster{width:min(210px,100%);height:auto}.notice,.error{padding:10px 13px;border-radius:7px;background:#e4efda}.error{background:#f6ddd5}.error ul{margin:0;padding-left:20px}.pager{margin-top:13px}.message{white-space:pre-wrap;overflow-wrap:anywhere}.fields p{margin:0}dt{font-weight:650}dd{margin:0}
+
+.admin-login {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: radial-gradient(ellipse at 25% 15%, #fdfaf4, #efe6da 70%);
+}
+.admin-login main { width: min(100%, 820px); margin: 0; padding: 0; }
+.login-card {
+    display: grid;
+    grid-template-columns: minmax(0, .78fr) minmax(0, 1fr);
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: var(--paper);
+    box-shadow: 0 20px 65px #3d26181c;
+}
+.login-brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 24px;
+    padding: clamp(26px, 5vw, 48px);
+    background: linear-gradient(145deg, #263f34, #14271f);
+    color: #fff9ed;
+}
+.login-brand strong { max-width: 9ch; font: 400 clamp(34px, 5vw, 53px)/1.05 Georgia, serif; }
+.login-brand a { color: inherit; text-underline-offset: 4px; font-size: .94rem; }
+.login-content { padding: clamp(26px, 5vw, 52px); }
+.login-content h1 { font-size: clamp(30px, 4vw, 42px); margin: 0 0 24px; }
+.login-content .fields { gap: 17px; margin: 0; }
+.login-content .fields label { gap: 6px; font-size: .94rem; }
+.login-content .fields input, .login-content .fields button { min-height: 46px; }
+.login-content .fields button { margin-top: 4px; background: #263f34; border-color: #263f34; }
+.login-content .fields button:hover { background: #182d24; }
+.login-content .error { margin: 0 0 16px; }
+.page-head .row { flex-wrap: wrap; justify-content: flex-end; }
+.import-guide { margin-top: 16px; }
+@media (max-width: 600px) {
+    .admin-login { padding: 16px; }
+    .login-card { grid-template-columns: 1fr; }
+    .login-brand { gap: 12px; }
+    .login-brand strong { max-width: none; font-size: 33px; }
+    .login-content .fields input { font-size: 1rem; }
+}

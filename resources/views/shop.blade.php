@@ -7,12 +7,13 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ config('app.name') }} | Pickup Menu</title>
     <link rel="stylesheet" href="/style.css?v={{ filemtime(public_path('style.css')) }}">
+    @include('partials.khmer-font')
 </head>
 <body>
 <header class="top">
     <div class="container top-inner">
         <a href="/" class="brand"><span class="mark" aria-hidden="true">☕︎</span><span>{{ config('app.name') }}</span></a>
-        <button type="button" id="language" class="language">ខ្មែរ</button>
+        <button type="button" id="language" class="language" lang="km">ខ្មែរ</button>
     </div>
 </header>
 
@@ -23,7 +24,6 @@
     @endphp
     <section class="hero{{ $featuredPoster ? ' has-photo' : '' }}" aria-labelledby="store-heading">
         <div class="hero-copy">
-            <p class="hero-location" data-en="Pickup in BKK1, Phnom Penh" data-km="មកយកនៅបឹងកេងកង១ ភ្នំពេញ">Pickup in BKK1, Phnom Penh</p>
             <h1 id="store-heading" data-en="Coffee, on your way." data-km="កាហ្វេ សម្រាប់ដំណើររបស់អ្នក។">Coffee, on your way.</h1>
             <p class="hero-description" data-en="Order ahead and pay when you pick up." data-km="កម្មង់ជាមុន ហើយបង់ប្រាក់ពេលមកយក។">Order ahead and pay when you pick up.</p>
             <a href="#menu" class="hero-link">
@@ -61,7 +61,7 @@
   </div>
 
     <section class="account-screen" id="order-screen" aria-labelledby="order-heading" hidden>
-        <h1 id="order-heading" data-en="Your orders" data-km="ការកម្មង់របស់អ្នក">Your orders</h1>
+        <h1 id="order-heading" data-en="Order History" data-km="ប្រវត្តិការទិញ">Order History</h1>
         <p class="account-status" id="order-status" role="status"></p>
         <div class="order-history" id="order-history"></div>
         <button type="button" class="plain" id="order-more" hidden>Load older orders</button>
@@ -75,7 +75,13 @@
 </main>
 
 <div class="cart" id="cart-tray" hidden>
-    <button type="button" id="cart" disabled></button>
+    <button type="button" id="cart" disabled>
+        <span class="cart-label">
+            <span id="cart-label">View cart</span>
+            <span class="cart-count" id="cart-count" aria-hidden="true"></span>
+        </span>
+        <span class="cart-total" id="cart-total"></span>
+    </button>
 </div>
 <nav class="bottom-nav" id="bottom-nav" aria-label="Mini App navigation">
     <div class="bottom-nav-inner">
@@ -85,7 +91,7 @@
         </button>
         <button type="button" data-screen="order" aria-controls="order-screen">
             <span class="nav-icon order-icon" aria-hidden="true"></span>
-            <span data-en="Order" data-km="ការកម្មង់">Order</span>
+            <span data-en="Order History" data-km="ប្រវត្តិការទិញ">Order History</span>
         </button>
         <button type="button" data-screen="profile" aria-controls="profile-screen">
             <span class="nav-icon profile-icon" aria-hidden="true"></span>

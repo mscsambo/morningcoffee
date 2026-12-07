@@ -15,7 +15,7 @@ Artisan::command('telegram:webhook', function (Telegram $telegram) {
         $telegram->call('setWebhook', [
             'url' => $url.'/telegram/webhook',
             'secret_token' => $secret,
-            'allowed_updates' => ['message'],
+            'allowed_updates' => ['message', 'callback_query'],
         ]);
     } catch (RuntimeException $error) {
         $this->error($error->getMessage());
@@ -43,7 +43,7 @@ Artisan::command('telegram:webhook-info', function (Telegram $telegram) {
 Artisan::command('orders:list {--limit=20}', function () {
     $orders = Order::latest('id')->limit(max(1, min(100, (int) $this->option('limit'))))->get();
     $this->table(['Order', 'Items', 'Total', 'Pickup (Phnom Penh)', 'Status'], $orders->map(fn (Order $order) => [
-        'KC-'.$order->id,
+        $order->number(),
         collect($order->items)->map(fn (array $item) => $item['qty'].' × '.$item['name_en']
             .($item['size'] ? " ({$item['size']}, {$item['sugar']}%)" : ''))->implode(', '),
         '$'.number_format($order->total_cents / 100, 2),
@@ -53,19 +53,21 @@ Artisan::command('orders:list {--limit=20}', function () {
 })->purpose('List recent pickup orders');
 
 Artisan::command('orders:status {order} {status}', function () {
-    $id = preg_replace('/^KC-/i', '', $this->argument('order'));
+    $reference = strtoupper($this->argument('order'));
+    $publicNumber = preg_match('/^ORD-\d{8}-(\d+)$/D', $reference, $parts) === 1;
+    $id = $publicNumber ? $parts[1] : preg_replace('/^KC-/', '', $reference);
     $status = $this->argument('status');
     if (!ctype_digit($id) || !in_array($status, Order::STATUSES, true)) {
-        $this->error('Use an order number such as KC-1 and one of: '.implode(', ', Order::STATUSES));
+        $this->error('Use an order number such as ORD-20261206-0001 and one of: '.implode(', ', Order::STATUSES));
         return 1;
     }
     $order = Order::find($id);
-    if (!$order) {
+    if (!$order || ($publicNumber && $order->number() !== $reference)) {
         $this->error('Order not found.');
         return 1;
     }
     $order->update(['status' => $status]);
-    $this->info('KC-'.$order->id.' updated to '.$status.'.');
+    $this->info($order->number().' updated to '.$status.'.');
     return 0;
 })->purpose('Update a pickup order’s status');
 

@@ -12,8 +12,12 @@ const defaultSize = 'M';
 const defaultSweetness = '100';
 const cart = new Map();
 let lang = webApp?.initDataUnsafe?.user?.language_code?.startsWith('km') ? 'km' : 'en';
+let languageChanged = false;
+let savingLanguage = Promise.resolve();
 let category = '', active = null, timer, pendingOrder = null, placing = false;
+let cartEdit = null;
 let screen = 'shop';
+let notificationAccessAsked = false;
 const orderHistory = {orders: [], next: null, loading: false, error: '', request: 0};
 const account = {profile: null, loading: false, error: ''};
 
@@ -36,7 +40,7 @@ async function request(path, body = {}) {
 const nameOf = id => tr(...catalog[id].slice(0, 2));
 const optionName = ({size, sugar}) => {
   if (!size) return '';
-  return size + ' · ' + tr('Sweetness','កម្រិតផ្អែម') + ' ' + sugar + '%';
+  return tr('Size','ទំហំ') + ' ' + size + ' · ' + tr('Sweetness','កម្រិតផ្អែម') + ' ' + sugar + '%';
 };
 const priceOf = ({id, size}) => catalog[id][6][size] ?? catalog[id][2];
 const sum = items => items.reduce((total, item) => total + priceOf(item) * item.qty, 0);
@@ -81,6 +85,7 @@ function render() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-en]').forEach(el => el.textContent = el.dataset[lang]);
   $('language').textContent = tr('ខ្មែរ','English');
+  $('language').lang = tr('km', 'en');
   $('language').setAttribute('aria-label', tr('Switch to Khmer','Switch to English'));
   const filters = [['', 'All', 'ទាំងអស់'], ...categories].map(([key, en, km]) => {
     const button = document.createElement('button');
@@ -109,9 +114,14 @@ function render() {
 function renderCart() {
   const items = [...cart.values()];
   const count = items.reduce((qty, item) => qty + item.qty, 0);
+  const total = money(sum(items));
+  const label = tr('View cart','មើលកន្ត្រក');
   $('cart').disabled = count === 0;
   $('cart-tray').hidden = screen !== 'shop' || count === 0;
-  $('cart').innerHTML = '<span>' + tr('View cart','មើលកន្ត្រក') + ' · ' + count + '</span><span>' + money(sum(items)) + '</span>';
+  $('cart-label').textContent = label;
+  $('cart-count').textContent = count;
+  $('cart-total').textContent = total;
+  $('cart').setAttribute('aria-label', label + ', ' + count + tr(count === 1 ? ' item, ' : ' items, ', ' មុខ, ') + total);
 }
 function notify(message) {
   $('notice').textContent = message;
@@ -120,32 +130,51 @@ function notify(message) {
 }
 function show(title, content) {
   $('panel').innerHTML = '<div class="modal-head"><h2 id="dialog-title">' + title + '</h2><button class="close" type="button" data-close aria-label="' + tr('Close','បិទ') + '">×</button></div>' + content;
-  $('dialog').setAttribute('aria-labelledby','dialog-title');
-  if (!$('dialog').open) $('dialog').showModal();
-}
-const choice = (field, value, label, checked = false) => '<label><input type="radio" name="' + field + '" value="' + value + '"' + (checked ? ' checked' : '') + '>' + label + '</label>';
-function customize(id) {
-  active = id;
-  const drink = catalog[id][4];
-  const itemCategory = categoryNames.get(catalog[id][3]);
-  const servingOption = servingNames.get(drink);
-  let choices = '';
-  if (drink) {
-    const sizeOptions = sizes.map(size =>
-      choice('size', size, size + ' · ' + money(priceOf({id, size})), size === defaultSize)
-    );
-    const sweetnessOptions = sweetnessLevels.map(level => choice('sugar', level, level + '%', level === defaultSweetness));
-    choices = `<fieldset><legend>${tr('Size','ទំហំ')}</legend><div class="choices">${sizeOptions.join('')}</div></fieldset>
-      <fieldset><legend>${tr('Sweetness','កម្រិតផ្អែម')}</legend><div class="choices">${sweetnessOptions.join('')}</div></fieldset>`;
+  const dialog = $('dialog');
+  dialog.setAttribute('aria-labelledby','dialog-title');
+  if (!dialog.open) {
+    dialog.showModal();
+    dialog.scrollTop = 0;
   }
-  const serving = drink === 'iced' ? tr('Served over ice','បម្រើជាមួយទឹកកក')
-    : drink === 'hot' ? tr('Served hot','បម្រើក្តៅ')
+}
+function option(value, label, selected) {
+  return '<option value="' + value + '"' + (selected ? ' selected' : '') + '>' + label + '</option>';
+}
+function customize(id, edit = null) {
+  active = id;
+  cartEdit = edit;
+  const previous = edit && cart.get(edit.key);
+  const servingKey = catalog[id][4];
+  const drink = Object.keys(catalog[id][6]).length > 0;
+  const itemCategory = categoryNames.get(catalog[id][3]);
+  const servingOption = servingNames.get(servingKey);
+  let choices = '';
+  const selectedSize = drink ? (previous?.size ?? defaultSize) : null;
+  if (drink) {
+    const selectedSugar = previous?.sugar ?? defaultSweetness;
+    const sizeOptions = sizes.map(size =>
+      option(size, size + ' · ' + money(priceOf({id, size})), size === selectedSize)
+    );
+    const sweetnessOptions = sweetnessLevels.map(level => option(level, level + '%', level === selectedSugar));
+    choices = `<div class="item-options">
+      <label>${tr('Choose a size','ជ្រើសរើសទំហំ')} <select name="size" required>${sizeOptions.join('')}</select></label>
+      <label>${tr('Choose sweetness','ជ្រើសរើសកម្រិតផ្អែម')} <select name="sugar" required>${sweetnessOptions.join('')}</select></label>
+    </div>`;
+  }
+  const serving = servingKey === 'iced' ? tr('Served over ice','បម្រើជាមួយទឹកកក')
+    : servingKey === 'hot' ? tr('Served hot','បម្រើក្តៅ')
     : servingOption ? tr(...servingOption)
     : itemCategory && tr(...itemCategory);
-  const initialPrice = priceOf({id, size: drink ? defaultSize : null});
-  show(escapeHtml(nameOf(id)), '<form id="customize">' + (serving ? '<p class="muted">' + escapeHtml(serving) + '</p>' : '') + choices + '<button class="primary"><span>' + tr('Add to cart','បន្ថែមទៅកន្ត្រក') + '</span><span id="item-price">' + money(initialPrice) + '</span></button></form>');
+  const initialPrice = priceOf({id, size: selectedSize});
+  show(escapeHtml(nameOf(id)), '<form id="customize">'
+    + (serving ? '<p class="muted">' + escapeHtml(serving) + '</p>' : '') + choices
+    + '<p class="customize-price"><span>' + tr('Price','តម្លៃ') + '</span><strong id="item-price">' + money(initialPrice) + '</strong></p>'
+    + '<p class="item-error" id="customize-error" role="alert"></p>'
+    + '<button class="primary select-item">' + (edit ? tr('Save changes','រក្សាទុកការផ្លាស់ប្តូរ') : tr('Select','ជ្រើសរើស')) + '</button></form>');
+  $('dialog').scrollTop = 0;
 }
 function checkout(selected = pickupMinutes[0]) {
+  cartEdit = null;
   if (!initData && !localCheckout) {
     show(tr('Open in Telegram','បើកក្នុង Telegram'), '<p>' + tr('Open this menu from the shop’s Telegram bot to place your order.','សូមបើកម៉ឺនុយពី Telegram Bot របស់ហាង ដើម្បីកម្មង់។') + '</p>');
     return;
@@ -155,13 +184,16 @@ function checkout(selected = pickupMinutes[0]) {
     show(tr('Your cart','កន្ត្រករបស់អ្នក'), '<p>' + tr('Your cart is empty.','កន្ត្រកនៅទទេ។') + '</p>');
     return;
   }
-  const rows = [...cart.entries()].map(([key, item]) => '<div class="line"><div><b>' + escapeHtml(nameOf(item.id)) + '</b><small>' + [optionName(item),money(priceOf(item))].filter(Boolean).join(' · ') + '</small></div><div class="step"><button type="button" data-key="' + key + '" data-delta="-1" aria-label="' + tr('Remove one','ដកចេញមួយ') + '">−</button><span>' + item.qty + '</span><button type="button" data-key="' + key + '" data-delta="1" aria-label="' + tr('Add one','បន្ថែមមួយ') + '">+</button></div></div>').join('');
+  const rows = [...cart.entries()].map(([key, item]) => '<div class="line"><div><b>' + escapeHtml(nameOf(item.id)) + '</b><small>' + [optionName(item),money(priceOf(item))].filter(Boolean).join(' · ') + '</small>'
+    + (item.size ? '<button type="button" class="edit-item" data-edit-item="' + key + '">' + tr('Edit size or sweetness','កែទំហំ ឬកម្រិតផ្អែម') + '</button>' : '')
+    + '</div><div class="step"><button type="button" data-key="' + key + '" data-delta="-1" aria-label="' + tr('Remove one','ដកចេញមួយ') + '">−</button><span>' + item.qty + '</span><button type="button" data-key="' + key + '" data-delta="1" aria-label="' + tr('Add one','បន្ថែមមួយ') + '">+</button></div></div>').join('');
   const options = pickupMinutes.map(minutes => '<option value="' + minutes + '"' + (minutes === selected ? ' selected' : '') + '>' + tr('In ' + minutes + ' minutes', 'ក្នុងរយៈពេល ' + minutes + ' នាទី') + '</option>').join('');
   show(tr('Your cart','កន្ត្រករបស់អ្នក'), '<form id="checkout">' + rows + '<label class="pickup">' + tr('Pickup time','ពេលមកយក') + '<select name="pickup">' + options + '</select></label><p class="muted">' + tr('Pay at pickup','បង់ប្រាក់ពេលមកយក') + '</p><p class="muted" id="checkout-error" role="alert"></p><button class="primary"><span>' + tr('Place order','ដាក់ការកម្មង់') + '</span><b>' + money(sum(items)) + '</b></button></form>');
 }
 function orderSummary(order) {
   const statuses = {
     placed:tr('Placed','បានកម្មង់'), preparing:tr('Preparing','កំពុងរៀបចំ'),
+    accepted:tr('Accepted','បានទទួលការកម្មង់'), delivered:tr('Picked up','បានប្រគល់ជូន'),
     ready:tr('Ready for pickup','រួចរាល់សម្រាប់មកយក'), completed:tr('Completed','បានបញ្ចប់'), cancelled:tr('Cancelled','បានលុបចោល')
   };
   const status = Object.hasOwn(statuses, order.status) ? order.status : 'placed';
@@ -242,13 +274,18 @@ function renderProfile() {
   }
   const names = [account.profile?.first_name, account.profile?.last_name].filter(Boolean);
   const username = account.profile?.username;
+  const joined = account.profile?.joined_at;
+  const joinedDate = joined && new Intl.DateTimeFormat(lang === 'km' ? 'km-KH' : 'en-GB', {
+    dateStyle: 'medium', timeZone: 'Asia/Phnom_Penh'
+  }).format(new Date(joined));
   const label = initData ? tr('Telegram account','គណនី Telegram') : tr('Local test session','សម័យសាកល្បងក្នុងមូលដ្ឋាន');
   const name = names.join(' ') || (username && '@' + username) || label;
   const initials = names.map(part => Array.from(part)[0]).join('') || '●';
   content.innerHTML = '<div class="profile-card"><span class="profile-avatar" aria-hidden="true">' + escapeHtml(initials)
     + '</span><div><strong>' + escapeHtml(name) + '</strong>'
     + (name !== label ? '<p>' + label + '</p>' : '')
-    + (username && names.length ? '<p>' + escapeHtml('@' + username) + '</p>' : '') + '</div></div>';
+    + (username && names.length ? '<p>' + escapeHtml('@' + username) + '</p>' : '')
+    + (joinedDate ? '<p>' + tr('Joined','ចូលរួមនៅ') + ' · ' + joinedDate + '</p>' : '') + '</div></div>';
 }
 async function loadProfile() {
   if (!initData || account.profile || account.loading) {
@@ -261,11 +298,28 @@ async function loadProfile() {
   try {
     const {data} = await request('/customer/profile');
     account.profile = data;
+    if (!languageChanged && ['en', 'km'].includes(data.language) && lang !== data.language) {
+      lang = data.language;
+      render();
+    }
   } catch (error) {
     account.error = error.message;
   } finally {
     account.loading = false;
     renderProfile();
+  }
+}
+async function requestOrderNotifications() {
+  if (!initData || notificationAccessAsked || account.profile?.can_message
+      || webApp?.initDataUnsafe?.user?.allows_write_to_pm
+      || !webApp?.isVersionAtLeast?.('6.9') || typeof webApp.requestWriteAccess !== 'function') {
+    return;
+  }
+  notificationAccessAsked = true;
+  try {
+    await new Promise(resolve => webApp.requestWriteAccess(resolve));
+  } catch {
+    // Orders can still be placed if the Telegram client cannot show its permission prompt.
   }
 }
 function selectScreen(next) {
@@ -299,7 +353,26 @@ $('bottom-nav').addEventListener('click', event => {
   if (tab) selectScreen(tab.dataset.screen);
 });
 $('order-more').onclick = () => loadHistory(orderHistory.next);
-$('language').onclick = () => { lang = lang === 'en' ? 'km' : 'en'; render(); };
+$('language').onclick = () => {
+  lang = lang === 'en' ? 'km' : 'en';
+  languageChanged = true;
+  render();
+  if (!initData) return;
+
+  const language = lang;
+  savingLanguage = savingLanguage.then(() => request('/customer/language', {language})).catch(() => {
+    if (lang === language) notify(tr('Could not save your language. Try switching again.','មិនអាចរក្សាទុកភាសាបានទេ។ សូមប្តូរភាសាម្តងទៀត។'));
+  });
+};
+function closeDialog() {
+  if (cartEdit) {
+    const {key, pickup} = cartEdit;
+    checkout(pickup);
+    $('panel').querySelector('[data-edit-item="' + key + '"]')?.focus();
+  } else {
+    $('dialog').close();
+  }
+}
 $('dialog').addEventListener('click', e => {
   if (placing) return;
   if (e.target.closest('[data-view-order]')) {
@@ -308,7 +381,18 @@ $('dialog').addEventListener('click', e => {
     $('bottom-nav').querySelector('[data-screen="order"]').focus({preventScroll:true});
     return;
   }
-  if (e.target.closest('[data-close]') || e.target === $('dialog')) $('dialog').close();
+  if (e.target.closest('[data-close]') || e.target === $('dialog')) {
+    closeDialog();
+    return;
+  }
+  const edit = e.target.closest('[data-edit-item]');
+  if (edit) {
+    const key = edit.dataset.editItem;
+    const pickup = Number($('checkout').elements.pickup.value);
+    customize(cart.get(key).id, {key, pickup});
+    $('customize').elements.size.focus();
+    return;
+  }
   const step = e.target.closest('[data-delta]');
   if (!step) return;
   const selected = Number($('checkout').elements.pickup.value);
@@ -323,7 +407,10 @@ $('dialog').addEventListener('click', e => {
 $('dialog').addEventListener('change', e => {
   if (e.target.name === 'size') $('item-price').textContent = money(priceOf({id:active, size:e.target.value}));
 });
-$('dialog').addEventListener('cancel', e => { if (placing) e.preventDefault(); });
+$('dialog').addEventListener('cancel', e => {
+  if (placing || cartEdit) e.preventDefault();
+  if (!placing && cartEdit) closeDialog();
+});
 $('dialog').addEventListener('submit', async e => {
   e.preventDefault();
   const fields = new FormData(e.target);
@@ -331,9 +418,21 @@ $('dialog').addEventListener('submit', async e => {
     const size = fields.get('size');
     const sugar = fields.get('sugar');
     const key = [active,size,sugar].join('-');
-    const item = cart.get(key) || {id:active,size,sugar,qty:0};
-    item.qty += 1;
-    cart.set(key,item);
+    const edit = cartEdit;
+    const previous = edit ? cart.get(edit.key) : null;
+    const qty = (previous?.qty ?? 1) + (edit?.key === key ? 0 : (cart.get(key)?.qty ?? 0));
+    if (qty > 20) {
+      $('customize-error').textContent = tr('Choose up to 20 of this item per option.','អាចជ្រើសរើសបានរហូតដល់ ២០ មុខសម្រាប់ជម្រើសនេះ។');
+      return;
+    }
+    if (edit && edit.key !== key) cart.delete(edit.key);
+    cart.set(key, {id:active,size,sugar,qty});
+    if (edit) {
+      checkout(edit.pickup);
+      renderCart();
+      $('panel').querySelector('[data-edit-item="' + key + '"]')?.focus();
+      return;
+    }
     $('dialog').close();
     render();
     $('cart').focus({preventScroll:true});
@@ -349,6 +448,7 @@ $('dialog').addEventListener('submit', async e => {
     controls.forEach(control => control.disabled = true);
     $('checkout-error').textContent = '';
     try {
+      await requestOrderNotifications();
       const {data: order} = await request('/orders', {...payload, request_key:pendingOrder.key});
       cart.clear();
       pendingOrder = null;
@@ -366,3 +466,4 @@ $('dialog').addEventListener('submit', async e => {
   }
 });
 render();
+if (initData) loadProfile();

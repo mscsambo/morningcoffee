@@ -1,7 +1,13 @@
 @extends('admin.layout')
 @section('title', 'Menu items')
 @section('content')
-<div class="page-head"><h1>Menu items</h1><a class="button" href="/admin/menu/new">Add item</a></div>
+<div class="page-head">
+    <h1>Menu items</h1>
+    <div class="row">
+        <a class="button secondary" href="{{ route('admin.menu.import') }}">Import Excel</a>
+        <a class="button" href="/admin/menu/new">Add item</a>
+    </div>
+</div>
 <div class="panel table-wrap">
 <table>
 <thead><tr><th scope="col">Item</th><th scope="col">Category</th><th scope="col">Price</th><th scope="col">Availability</th><th scope="col">Edit</th></tr></thead>

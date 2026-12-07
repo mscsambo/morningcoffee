@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MenuItem extends Model
 {
+    public const PRICE_RULE = 'regex:/^\d{1,5}(?:\.\d{1,2})?$/D';
+
     protected $fillable = [
         'name_en', 'name_km', 'price_cents', 'small_price_cents', 'large_price_cents',
         'category', 'temperature', 'poster', 'active',
@@ -34,6 +36,12 @@ class MenuItem extends Model
             'L' => (int) ($this->large_price_cents ?? ($this->price_cents + config('shop.large_surcharge'))),
             default => (int) $this->price_cents,
         };
+    }
+
+    public static function priceToCents(string $price): int
+    {
+        [$whole, $fraction] = array_pad(explode('.', $price, 2), 2, '');
+        return (int) $whole * 100 + (int) str_pad($fraction, 2, '0');
     }
 
     public function sizePrices(): array

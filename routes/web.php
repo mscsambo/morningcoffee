@@ -1,11 +1,13 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\MenuImportController;
 use App\Http\Controllers\OrderController;
 use App\Http\Middleware\ShopAdmin;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\ServingOption;
+use App\Services\Telegram;
 use App\Http\Controllers\TelegramWebhookController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -31,7 +33,19 @@ Route::get('/', function (Request $request) {
 Route::post('/orders/query', [OrderController::class, 'index'])->middleware('throttle:60,1,shop-order-history');
 Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:30,1,shop-order-create')->block(12, 8);
 Route::post('/customer/profile', [OrderController::class, 'profile'])->middleware('throttle:30,1,shop-customer-profile');
+Route::post('/customer/language', [OrderController::class, 'language'])->middleware('throttle:30,1,shop-customer-language');
 Route::post('/telegram/webhook', TelegramWebhookController::class);
+Route::get('/telegram/open', function (Request $request, Telegram $telegram) {
+    $link = $telegram->mainAppLink();
+    abort_if($link === null, 503);
+
+    return response()->view('telegram-open', [
+        'link' => $link,
+        'khmer' => $request->query('lang') === 'km',
+    ])->header('Cache-Control', 'no-store');
+});
+Route::get('/telegram/start', fn () => response()->view('telegram-start')->header('Cache-Control', 'no-store'));
+Route::post('/telegram/start', [TelegramWebhookController::class, 'refresh'])->middleware('throttle:30,1,telegram-start');
 
 Route::get('/menu/{item}/poster', [AdminController::class, 'poster']);
 Route::get('/admin/login', [AdminController::class, 'login']);
@@ -41,6 +55,9 @@ Route::prefix('admin')->middleware(ShopAdmin::class)->group(function () {
     Route::post('/logout', [AdminController::class, 'logout']);
     Route::patch('/orders/{order}', [AdminController::class, 'orderStatus']);
     Route::get('/menu/new', [AdminController::class, 'newItem'])->name('admin.menu.new');
+    Route::get('/menu/import', [MenuImportController::class, 'show'])->name('admin.menu.import');
+    Route::get('/menu/import/template', [MenuImportController::class, 'template'])->name('admin.menu.import.template');
+    Route::post('/menu/import', [MenuImportController::class, 'store'])->name('admin.menu.import.store');
     Route::get('/menu/categories/new/{item?}', [AdminController::class, 'newCategory'])
         ->whereNumber('item')->name('admin.menu.categories.new');
     Route::post('/menu/categories/{item?}', [AdminController::class, 'storeCategory'])

@@ -1,4 +1,13 @@
-/vendor
+/vendor/
 /.env
+/.env.*
+!/.env.example
 /database/*.sqlite*
+/bootstrap/cache/*
+!/bootstrap/cache/.gitignore
+/storage/**/*
+!/storage/**/
+!/storage/**/.gitignore
 /public/hot
+/sites/*.tar.gz
+/.morningcoffee-upload-*/
